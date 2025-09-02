@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>To-Do App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-amber-50 via-rose-50 to-orange-100 text-stone-800 p-6">
+  <div class="max-w-5xl mx-auto">
+    <header class="mb-6">
+      <h1 class="text-3xl font-extrabold tracking-tight text-stone-700 flex items-center gap-2">
+        ☕ My To-Do Lists
+      </h1>
+      <p class="text-sm text-stone-500 mt-1">Stay organized — add, edit, mark complete & set deadlines.</p>
+    </header>
+
+    <main class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <!-- Sidebar: Lists -->
+      <aside class="md:col-span-1 bg-white p-4 rounded-xl border border-stone-200 shadow">
+        <h2 class="text-lg font-semibold mb-2">Lists</h2>
+
+        <div class="flex gap-2 mb-3">
+          <input id="newListInput" class="flex-1 border px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-amber-400" placeholder="New list name" />
+          <button id="createListBtn" class="px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-700">Add</button>
+        </div>
+
+        <ul id="listsContainer" class="space-y-2 max-h-56 overflow-y-auto pr-2"></ul>
+
+        <button id="showAllBtn" class="mt-4 w-full text-sm px-3 py-2 rounded-lg bg-stone-200 hover:bg-stone-300">Show All Tasks</button>
+      </aside>
+
+      <!-- Add Task Form -->
+      <section class="md:col-span-2 bg-white p-5 rounded-xl border border-stone-200 shadow">
+        <h2 class="text-lg font-semibold mb-3">Add / Edit Task</h2>
+
+        <form id="taskForm" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <input id="title" required placeholder="Task title" class="col-span-2 border px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-amber-400" />
+
+          <input id="date" type="date" class="border px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-amber-400" />
+          <input id="time" type="time" class="border px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-amber-400" />
+
+          <select id="selectList" class="col-span-2 border px-3 py-2 rounded-lg outline-none focus:ring-2 focus:ring-amber-400"></select>
+
+          <textarea id="desc" placeholder="Description (optional)" class="col-span-2 border px-3 py-2 rounded-lg outline-none resize-none focus:ring-2 focus:ring-amber-400"></textarea>
+
+          <div class="col-span-2 flex gap-2 justify-end">
+            <button type="reset" id="cancelEdit" class="px-4 py-2 rounded-lg bg-rose-500 text-white hover:bg-rose-600">Clear</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-700">Save Task</button>
+          </div>
+        </form>
+
+        <hr class="my-4 border-stone-200" />
+
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span id="currentListTitle" class="text-sm text-amber-700 font-medium">All Tasks</span>
+            <span id="stats" class="text-xs text-stone-500 ml-2"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-sm text-stone-600">Show done</label>
+            <input id="showDone" type="checkbox" class="h-4 w-4 text-amber-600 rounded" />
+          </div>
+        </div>
+
+        <div id="tasksContainer" class="space-y-3 max-h-[50vh] overflow-y-auto pr-2"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'todo_app_brown';
+    let data = { lists: [{ id: 'default', name: 'General' }], tasks: [] };
+    let editingTaskId = null, currentListId = null;
+    function uid(){ return Math.random().toString(36).slice(2,9); }
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+    function load(){ let raw=localStorage.getItem(STORAGE_KEY); if(raw) data=JSON.parse(raw); }
+
+    const listsContainer=document.getElementById('listsContainer'),
+          selectList=document.getElementById('selectList'),
+          tasksContainer=document.getElementById('tasksContainer'),
+          taskForm=document.getElementById('taskForm'),
+          titleInput=document.getElementById('title'),
+          descInput=document.getElementById('desc'),
+          dateInput=document.getElementById('date'),
+          timeInput=document.getElementById('time'),
+          newListInput=document.getElementById('newListInput'),
+          createListBtn=document.getElementById('createListBtn'),
+          showAllBtn=document.getElementById('showAllBtn'),
+          currentListTitle=document.getElementById('currentListTitle'),
+          stats=document.getElementById('stats'),
+          showDone=document.getElementById('showDone'),
+          cancelEdit=document.getElementById('cancelEdit');
+
+    function renderLists(){
+      listsContainer.innerHTML='';
+      selectList.innerHTML='<option value="">Choose list (or All)</option>';
+      data.lists.forEach(list=>{
+        const li=document.createElement('li');
+        li.className='flex items-center justify-between bg-stone-100 px-3 py-2 rounded-lg';
+        li.innerHTML=`<span class="text-sm cursor-pointer">${list.name}</span>
+        <button class="text-xs px-2 py-1 rounded bg-rose-500 text-white">Delete</button>`;
+        li.querySelector('span').onclick=()=>{currentListId=list.id;renderAll();};
+        li.querySelector('button').onclick=()=>{if(!confirm('Delete this list?'))return;
+          data.tasks=data.tasks.filter(t=>t.listId!==list.id);
+          data.lists=data.lists.filter(l=>l.id!==list.id);
+          if(currentListId===list.id)currentListId=null;save();renderAll();};
+        listsContainer.appendChild(li);
+        selectList.innerHTML+=`<option value="${list.id}">${list.name}</option>`;
+      });
+    }
+    function renderTasks(){
+      tasksContainer.innerHTML='';
+      let tasksToShow=data.tasks;
+      if(currentListId)tasksToShow=tasksToShow.filter(t=>t.listId===currentListId);
+      if(!showDone.checked)tasksToShow=tasksToShow.filter(t=>!t.done);
+      tasksToShow.forEach(task=>{
+        const card=document.createElement('div');
+        card.className=`bg-stone-50 border p-3 rounded-lg flex justify-between ${task.done?'line-through text-stone-400':''}`;
+        card.innerHTML=`<div>
+          <div class="flex items-center gap-2">
+            <input type="checkbox" ${task.done?'checked':''}/>
+            <span class="font-medium">${task.title}</span>
+            <span class="text-xs text-stone-500">${task.date?('Due: '+task.date+(task.time?' '+task.time:'')):""}</span>
+          </div>${task.desc?`<div class="text-xs mt-1">${task.desc}</div>`:''}
+        </div>
+        <div class="flex gap-2">
+          <button class="text-xs px-2 py-1 rounded bg-amber-400">Edit</button>
+          <button class="text-xs px-2 py-1 rounded bg-rose-500 text-white">Delete</button>
+        </div>`;
+        card.querySelector('input').onchange=e=>{task.done=e.target.checked;save();renderAll();};
+        card.querySelector('.bg-amber-400').onclick=()=>{editingTaskId=task.id;
+          titleInput.value=task.title;descInput.value=task.desc||'';dateInput.value=task.date||'';timeInput.value=task.time||'';selectList.value=task.listId;};
+        card.querySelector('.bg-rose-500').onclick=()=>{data.tasks=data.tasks.filter(t=>t.id!==task.id);save();renderAll();};
+        tasksContainer.appendChild(card);
+      });
+      currentListTitle.textContent=currentListId?(data.lists.find(l=>l.id===currentListId)?.name||'List'):'All Tasks';
+      stats.textContent=`Total: ${data.tasks.length} • Pending: ${data.tasks.filter(t=>!t.done).length}`;
+    }
+    function renderAll(){renderLists();renderTasks();save();}
+    createListBtn.onclick=()=>{const name=newListInput.value.trim();if(!name)return;data.lists.push({id:uid(),name});newListInput.value='';renderAll();};
+    showAllBtn.onclick=()=>{currentListId=null;renderAll();};
+    taskForm.onsubmit=e=>{e.preventDefault();const title=titleInput.value.trim();if(!title)return;
+      const newTask={id:uid(),title,desc:descInput.value,date:dateInput.value,time:timeInput.value,listId:selectList.value||'default',done:false};
+      if(editingTaskId){const t=data.tasks.find(x=>x.id===editingTaskId);Object.assign(t,newTask,{id:editingTaskId});editingTaskId=null;}
+      else data.tasks.push(newTask);taskForm.reset();renderAll();};
+    cancelEdit.onclick=()=>{editingTaskId=null;taskForm.reset();};
+    showDone.onchange=renderTasks;
+    load();renderAll();
+  </script>
+</body>
+</html>
